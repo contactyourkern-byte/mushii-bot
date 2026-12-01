@@ -498,21 +498,6 @@ async function handleMessages(sock, message) {
                 } catch {}
             }
         }
-        // Plugin hooks retain group protections; passive replies are guarded by their owning plugins.
-        for (const p of plugins) {
-            if (typeof p.onMessage !== 'function') continue;
-            try {
-                await p.onMessage(sock, message, text, {
-                    jid, sender, from, isGroup,
-                    isOwner,
-                    isContactMuted: optedOutOfAutoReplyForAway,
-                    availableCommands: new Set(plugins.flatMap(plugin => plugin.commands || [])),
-                    contextInfo: isGroup ? {} : GLOBAL_CONTEXT_INFO
-                });
-            } catch { /* ignore plugin onMessage errors */ }
-        }
-
-
         // ── Detect which prefix was used (or if no prefix needed) ──────────────
         let usedPrefix = null;       // the actual prefix string found in the message
         let commandText = '';        // text with prefix stripped
@@ -547,7 +532,8 @@ async function handleMessages(sock, message) {
                 usedPrefix  = '';
                 commandText = `${directAgent[1]} ${directAgent[2] || ''}`.trim();
             } else {
-                // No prefix matched — fire typing indicator then stop
+                // No prefix matched. Keep processing so passive message hooks still
+                // receive ordinary chat messages; command dispatch is skipped below.
                 if (!message.key.fromMe && (config.AUTO_TYPING || config.AUTO_RECORDING)) {
                     const presenceType = config.AUTO_RECORDING ? 'recording' : 'composing';
                     try { await sock.sendPresenceUpdate(presenceType, jid); } catch { /* ok */ }
@@ -555,14 +541,14 @@ async function handleMessages(sock, message) {
                         try { await sock.sendPresenceUpdate('paused', jid); } catch { /* ok */ }
                     }, 2000);
                 }
-                return;
+                usedPrefix = '';
+                commandText = '';
             }
         }
 
         const parts   = commandText.split(/\s+/);
         const command = (parts.shift() || '').toLowerCase();
         const args    = parts;
-        if (!command) return;
 
         // Support both `.help <command>` and `.command help` forms. The latter
         // is especially useful for commands discovered from older bot menus.
@@ -575,7 +561,7 @@ async function handleMessages(sock, message) {
         let resolvedCommand = commandHelpTarget ? 'help' : command;
         let predictionNote  = null;
         const exactExists   = plugins.some(p => p.commands?.includes(command));
-        if (!commandHelpTarget && !exactExists) {
+        if (command && !commandHelpTarget && !exactExists) {
             const prediction = predictCommand(command, plugins);
             if (prediction?.confidence === 'ambiguous') {
                 const th = getActiveTheme()?.global || {};
@@ -729,6 +715,38 @@ async function handleMessages(sock, message) {
             plugins,
             command:       resolvedCommand,
         };
+
+        // Passive hooks run only after sender/owner/admin context is resolved.
+        // They are deliberately not awaited: a slow or stuck plugin must never block
+        // the normal command dispatcher (for example, .menu or .ping).
+        const hookContext = {
+            jid,
+            groupId: isGroup ? jid : null,
+            sender: resolvedFrom || from,
+            from,
+            isGroup,
+            isAdmin,
+            isBotAdmin,
+            isOwner,
+            isCommand: isCommandMessage(text, config.PREFIX, plugins),
+            isContactMuted: optedOutOfAutoReplyForAway,
+            availableCommands: new Set(plugins.flatMap(plugin => plugin.commands || [])),
+            contextInfo: isGroup ? {} : GLOBAL_CONTEXT_INFO,
+            reply: replyText => safeSend(sock, jid, { text: replyText }, { quoted: message })
+        };
+
+        for (const p of plugins) {
+            if (typeof p.onMessage !== 'function') continue;
+            const hookName = p.commands?.[0] || p.description || 'unnamed plugin';
+            Promise.resolve()
+                .then(() => p.onMessage(sock, message, text, hookContext))
+                .catch(error => {
+                    console.error(`[Plugin hook] ${hookName} failed:`, error?.stack || error?.message || error);
+                });
+        }
+
+        // Ordinary chat messages still run passive hooks, but never enter command dispatch.
+        if (!command) return;
 
         // ── Ban gate — banned users cannot trigger any command (owner always exempt) ──
         if (!isOwner && global.bannedUsers?.size) {
