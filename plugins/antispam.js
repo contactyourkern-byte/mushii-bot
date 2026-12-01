@@ -35,7 +35,7 @@ module.exports = {
         }, { quoted: message });
     },
 
-    onMessage: async (sock, message, { groupId, sender }) => {
+    onMessage: async (sock, message, _text, { groupId, sender } = {}) => {
         if (!groupId || !global.antispamGroups?.has(groupId)) return;
         const now  = Date.now();
         const key  = `${groupId}:${sender}`;
