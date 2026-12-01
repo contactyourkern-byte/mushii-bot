@@ -192,7 +192,7 @@ module.exports = {
     },
 
     // ── Message event hook ────────────────────────────────────────────────────
-    onMessage: async (sock, message, ctx) => {
+    onMessage: async (sock, message, _text, ctx = {}) => {
         const { groupId, sender, isAdmin, isOwner, isBotAdmin } = ctx;
         if (!groupId) return;
 
