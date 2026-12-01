@@ -546,6 +546,77 @@ test('routes a prefixed command to a plugin without a live WhatsApp connection',
     assert.ok(sent.some(item => /Bot is Online/.test(item.content.text)));
 });
 
+test('a pending passive plugin hook cannot block command dispatch', async () => {
+    const sent = [];
+    let hookStarted = false;
+    let hookContext = null;
+    const hangingHook = {
+        commands: ['__test_hanging_hook__'],
+        run: async () => {},
+        onMessage: (_sock, _message, _text, context) => {
+            hookStarted = true;
+            hookContext = context;
+            return new Promise(() => {});
+        },
+    };
+    plugins.push(hangingHook);
+    try {
+        await handleMessages({
+            sendMessage: async (jid, content) => {
+                sent.push({ jid, content });
+                return { key: { id: `hook-test-${sent.length}` } };
+            },
+            sendPresenceUpdate: async () => {},
+        }, {
+            key: {
+                id: 'command-with-hanging-hook',
+                remoteJid: `mushii-hook-test-${Date.now()}@s.whatsapp.net`,
+                fromMe: false,
+            },
+            message: { conversation: '.ping' },
+        });
+
+        assert.equal(hookStarted, true);
+        assert.equal(hookContext.isCommand, true);
+        assert.equal(typeof hookContext.isOwner, 'boolean');
+        assert.ok(sent.some(item => /Pinging/.test(item.content.text)));
+    } finally {
+        const index = plugins.indexOf(hangingHook);
+        if (index !== -1) plugins.splice(index, 1);
+    }
+});
+
+test('passive hooks still receive ordinary non-command messages', async () => {
+    let observed = null;
+    const passiveHook = {
+        commands: ['__test_plain_message_hook__'],
+        run: async () => {},
+        onMessage: (_sock, _message, _text, context) => {
+            observed = context;
+        },
+    };
+    plugins.push(passiveHook);
+    try {
+        await handleMessages({
+            sendMessage: async () => ({ key: { id: 'plain-hook-reply' } }),
+            sendPresenceUpdate: async () => {},
+        }, {
+            key: {
+                id: 'ordinary-chat-message',
+                remoteJid: `mushii-plain-hook-test-${Date.now()}@s.whatsapp.net`,
+                fromMe: false,
+            },
+            message: { conversation: 'hello MUSHII' },
+        });
+
+        assert.ok(observed);
+        assert.equal(observed.isCommand, false);
+    } finally {
+        const index = plugins.indexOf(passiveHook);
+        if (index !== -1) plugins.splice(index, 1);
+    }
+});
+
 test('preserves manual owner commands without sending an automatic greeting', async () => {
     const sent = [];
     const sock = {
