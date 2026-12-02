@@ -3,7 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { createFullSessionId } = require('../lib/session-bundle');
+const { createFullSessionId, decodeFullSessionId } = require('../lib/session-bundle');
 
 function main() {
     const sessionDir = path.resolve(process.argv[2] || './session');
