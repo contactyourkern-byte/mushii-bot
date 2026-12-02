@@ -6,9 +6,11 @@ on:
       - main
       - feature/kern-mushii-research-engine
       - feature/mushii-lifeos-bilingual-upgrade
+      - fix/whatsapp-incoming-message-events
   pull_request:
     branches:
       - main
+      - feature/mushii-lifeos-bilingual-upgrade
   workflow_dispatch:
 
 permissions:
@@ -29,6 +31,6 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Check JavaScript syntax
-        run: node --check lib/life-os.js && node --check plugins/lifeos.js && node --check tests/life-os.test.js
+        run: node --check lib/life-os.js && node --check plugins/lifeos.js && node --check tests/life-os.test.js && node --check lib/wa-message-diagnostics.js && node --check tests/wa-message-diagnostics.test.js
       - name: Run test suite
         run: npm test
