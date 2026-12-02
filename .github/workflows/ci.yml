@@ -6,11 +6,13 @@ on:
       - main
       - feature/kern-mushii-research-engine
       - feature/mushii-lifeos-bilingual-upgrade
+      - fix/message-hooks-no-block
       - fix/whatsapp-incoming-message-events
   pull_request:
     branches:
       - main
       - feature/mushii-lifeos-bilingual-upgrade
+      - fix/message-hooks-no-block
   workflow_dispatch:
 
 permissions:
