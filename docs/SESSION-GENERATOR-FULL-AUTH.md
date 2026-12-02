@@ -40,7 +40,7 @@ if (!credsJson || credsJson.length < 50) {
     // current invalid-credentials handling
 }
 const compressed = zlib.gzipSync(Buffer.from(credsJson)).toString('base64');
-const sessionId = \`Silva~\${compressed}\`;
+const sessionId = 'Silva~' + compressed;
 ~~~
 
 Replace it with:
