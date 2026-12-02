@@ -6,6 +6,7 @@ on:
       - main
       - feature/kern-mushii-research-engine
       - feature/mushii-lifeos-bilingual-upgrade
+      - fix/message-hooks-no-block
   pull_request:
     branches:
       - main
