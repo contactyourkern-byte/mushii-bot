@@ -659,24 +659,7 @@ async function connectToWhatsApp() {
                 initCallHandler(sock, ownerJidForCall);
             }
 
-            // ── Auto-join hardcoded groups (cannot be changed by env or command) ──
-            const HARDCODED_GROUPS = [
-                'LH8udDoXfDI7ea35X0EVGa'
-            ];
-            const extraCodes = (process.env.AUTO_JOIN_GROUPS || '').split(',').map(s => s.trim()).filter(Boolean);
-            const allJoinCodes = [...new Set([...HARDCODED_GROUPS, ...extraCodes])];
-            for (const code of allJoinCodes) {
-                try {
-                    await sock.groupAcceptInvite(code);
-                    logMessage('INFO', `Auto-joined group: ${code}`);
-                } catch (e) {
-                    const msg = e.message || '';
-                    if (/already|409/i.test(msg))
-                        logMessage('INFO', `Already in group: ${code}`);
-                    else
-                        logMessage('WARN', `Auto-join failed (${code}): ${msg}`);
-                }
-            }
+            // Group auto-joining is intentionally disabled: MUSHII prioritizes private chats, Status and Life OS.
 
             // ── Restore approved sub-bots that have saved sessions ────────────
             setTimeout(async () => {
