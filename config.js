@@ -10,6 +10,8 @@ function toBool(val, defaultOn = true) {
 
 module.exports = {
     SESSION_ID:            process.env.SESSION_ID || "",
+    // Full SilvaFull~ bundles contain creds.json plus the matching Signal key files.
+    SESSION_RESTORE_FULL:   toBool(process.env.SESSION_RESTORE_FULL, false),
     // PREFIX supports comma-separated list: ".,!,/,?"
     // Use "any" to accept any leading symbol, or "" / "none" for no prefix
     PREFIX:                process.env.PREFIX || ".",
