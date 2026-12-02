@@ -68,6 +68,7 @@ const zlib = require('zlib'); // Added for session decompression
 const express = require('express');
 const P = require('pino');
 const { handleMessages } = require('./handler');
+const { installRawMessageProbe } = require('./lib/wa-message-diagnostics');
 const { handleStatusBroadcast } = require('./lib/statusManager');
 const { isDuplicateMessage, rememberMessageIfContent } = require('./lib/message-gate');
 const {
@@ -437,6 +438,12 @@ async function connectToWhatsApp() {
         },
         ...cryptoOptions
     });
+
+    // Observe the raw WebSocket layer to distinguish transport delivery from Baileys event processing.
+    // The probe logs only the first five event counts; it never logs message contents or identifiers.
+    if (!installRawMessageProbe(sock, logMessage)) {
+        logMessage('WARN', '[WA RAW] Could not attach raw message probe to the WhatsApp socket.');
+    }
 
     installPrivateDeletionNotifications(
         sock,
