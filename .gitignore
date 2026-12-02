@@ -34,3 +34,7 @@ replit.md
 # Full WhatsApp auth exports contain login credentials and Signal encryption keys.
 mushii-full-session*.txt
 *.auth-bundle.gz
+
+# Replaced WhatsApp auth folders are kept as recovery backups.
+/session.backup-*/
+/session.backup-*/**
