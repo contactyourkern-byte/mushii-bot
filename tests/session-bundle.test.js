@@ -108,12 +108,13 @@ test('rejects a credentials-only legacy export because it has no Signal pre-key 
     const directory = path.join(root, 'auth');
     fs.mkdirSync(directory);
     fs.writeFileSync(path.join(directory, 'creds.json'), JSON.stringify(fixtureCreds()));
+    fs.writeFileSync(path.join(directory, 'session-15550000000.2.json'), '{}');
 
     assert.throws(() => createFullSessionId(directory), /pre-key files/);
 });
 
 test('rejects invalid gzip, unsupported versions, unsafe paths and invalid auth contents', t => {
-    assert.throws(() => decodeFullSessionId('SilvaFull~not-valid-gzip'), /decompressed safely/);
+    assert.throws(() => decodeFullSessionId('SilvaFull~Zm9vYmFy'), /decompressed safely/);
 
     const root = withTemp(t);
     const authDir = makeAuthDirectory(root);
