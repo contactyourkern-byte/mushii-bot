@@ -142,6 +142,26 @@ test('imports a full bundle once and preserves live Signal files on later starts
     );
 });
 
+test('reimports the saved full bundle if the live Signal pre-key files are missing', t => {
+    const root = withTemp(t);
+    const authDir = makeAuthDirectory(root, 'source');
+    const destination = path.join(root, 'session');
+    fs.mkdirSync(destination, { mode: 0o700 });
+    const sessionId = createFullSessionId(authDir);
+
+    restoreFullSessionOnce(sessionId, destination, { replaceExisting: true });
+    for (const name of fs.readdirSync(destination)) {
+        if (/^pre-key-[A-Za-z0-9_.@-]+\.json$/.test(name)) {
+            fs.rmSync(path.join(destination, name));
+        }
+    }
+
+    const recovered = restoreFullSessionOnce(sessionId, destination, { replaceExisting: true });
+    assert.equal(recovered.imported, true);
+    assert.ok(recovered.backupDir);
+    assert.ok(fs.readdirSync(destination).some(name => /^pre-key-[A-Za-z0-9_.@-]+\.json$/.test(name)));
+});
+
 test('imports a different full bundle and backs up the previous live session', t => {
     const root = withTemp(t);
     const firstSource = makeAuthDirectory(root, 'source-one');
