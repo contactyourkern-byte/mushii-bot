@@ -231,6 +231,7 @@ async function main() {
             rl
         );
 
+        await new Promise(resolveDelay => setTimeout(resolveDelay, 1500));
         const pairingCode = await sock.requestPairingCode(phoneNumber);
         console.log('\n[PAIRING CODE] ' + pairingCode);
         console.log('On WhatsApp: Linked Devices → Link a Device → Link with phone number.');
