@@ -170,7 +170,12 @@ test('imports a different full bundle and backs up the previous live session', t
     fs.mkdirSync(destination, { mode: 0o700 });
 
     const firstId = createFullSessionId(firstSource);
+    const secondCredsPath = path.join(secondSource, 'creds.json');
+    const secondCreds = JSON.parse(fs.readFileSync(secondCredsPath, 'utf8'));
+    secondCreds.registrationId = 5678;
+    fs.writeFileSync(secondCredsPath, JSON.stringify(secondCreds));
     const secondId = createFullSessionId(secondSource);
+    assert.notEqual(secondId, firstId);
     restoreFullSessionOnce(firstId, destination, { replaceExisting: true });
     fs.writeFileSync(path.join(destination, 'keep-live-state.txt'), 'preserve me');
 
