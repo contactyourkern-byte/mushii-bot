@@ -77,6 +77,7 @@ const { handleMessages } = require('./handler');
 const qrcodeTerminal = require('qrcode-terminal');
 const { renderWhatsAppQr } = require('./lib/qr-display');
 const { installRawMessageProbe } = require('./lib/wa-message-diagnostics');
+const { FULL_SESSION_PREFIX, restoreFullSessionFromId } = require('./lib/session-bundle');
 const { handleStatusBroadcast } = require('./lib/statusManager');
 const { isDuplicateMessage, rememberMessageIfContent } = require('./lib/message-gate');
 const {
@@ -149,42 +150,54 @@ createDirIfNotExist(sessionDir);
 
 // ✅ Load session from compressed base64 (or reuse existing session on disk)
 async function loadSession() {
+    const sid = (config.SESSION_ID || '').trim();
+    const fullBundleRequested = sid.startsWith(FULL_SESSION_PREFIX);
     try {
-        const sid = (config.SESSION_ID || '').trim();
-        const hasTilde = sid.includes('~');
+        if (fullBundleRequested) {
+            const result = restoreFullSessionFromId(sid, sessionDir, {
+                replaceExisting: config.SESSION_RESTORE_FULL === true,
+            });
+            if (result.backupDir) {
+                logMessage('WARN', `Previous session preserved at ${path.basename(result.backupDir)}`);
+            }
+            logMessage('SUCCESS', `Full WhatsApp authentication restored: ${result.fileCount} files, ${result.preKeyCount} Signal pre-keys.`);
+            return;
+        }
 
+        const hasTilde = sid.includes('~');
         if (sid && hasTilde) {
-            // SESSION_ID is provided in Silva~<b64> format.
-            // Only restore from SESSION_ID if creds.json is missing.
-            // Overwriting on every restart breaks Signal encryption state (Bad MAC errors).
+            // Legacy Silva~ IDs contain creds.json only, not the matching Signal key store.
             if (!fs.existsSync(credsPath)) {
                 const [header, b64data] = sid.split('~');
                 if (header !== "Silva" || !b64data) {
-                    logMessage('WARN', "⚠️ SESSION_ID format invalid — falling back to QR scan");
+                    logMessage('WARN', "SESSION_ID format invalid — no credentials restored.");
                     return;
                 }
 
                 const cleanB64 = b64data.replace('...', '');
                 const compressedData = Buffer.from(cleanB64, 'base64');
                 const decompressedData = zlib.gunzipSync(compressedData);
-                fs.writeFileSync(credsPath, decompressedData, "utf8");
-                logMessage('SUCCESS', "✅ ɴᴇᴡ ꜱᴇꜱꜱɪᴏɴ ʟᴏᴀᴅᴇᴅ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ");
+                fs.writeFileSync(credsPath, decompressedData, { encoding: 'utf8', mode: 0o600 });
+                logMessage('SUCCESS', "Legacy Silva credentials loaded.");
+                const localPreKeys = fs.readdirSync(sessionDir).filter(name => /^pre-key-[A-Za-z0-9_.@-]+\.json$/.test(name));
+                if (localPreKeys.length === 0) {
+                    logMessage('WARN', "Legacy SESSION_ID contains credentials only; the generator did not export the matching Signal pre-key files. Incoming encrypted messages may fail to decrypt.");
+                }
             } else {
-                logMessage('INFO', "📂 Using existing session from disk");
+                logMessage('INFO', "Using existing session from disk; SESSION_ID was not reapplied.");
             }
-
         } else if (fs.existsSync(credsPath)) {
-            // No SESSION_ID — reuse the session already on disk (Replit / local mode)
-            logMessage('INFO', "📂 Using existing session from disk");
-
+            logMessage('INFO', "Using existing session from disk.");
         } else {
-            // No session at all — Baileys will generate a QR code to scan
-            logMessage('WARN', "⚠️ No session found — scan the QR code to connect");
+            logMessage('WARN', "No session found — Baileys will request a QR link.");
         }
-
     } catch (e) {
         logMessage('ERROR', `Session Error: ${e.message}`);
-        logMessage('WARN', "⚠️ Session load failed — attempting QR fallback");
+        if (fullBundleRequested) {
+            // Never start using a different/old session after an explicit full-bundle restore failed.
+            throw e;
+        }
+        logMessage('WARN', "Legacy session load failed — continuing with the current on-disk state.");
     }
 }
 
@@ -1233,6 +1246,11 @@ process.on('unhandledRejection', (reason, promise) => {
         await connectToWhatsApp();
     } catch (e) {
         logMessage('CRITICAL', `Bot Init Failed: ${e.stack || e.message}`);
-        setTimeout(() => connectToWhatsApp(), 5000);
+        if ((config.SESSION_ID || '').trim().startsWith(FULL_SESSION_PREFIX)) {
+            logMessage('CRITICAL', 'MUSHII will not connect with the previous session after a failed full-session restore. Fix the bundle or restore setting first.');
+            process.exitCode = 1;
+        } else {
+            setTimeout(() => connectToWhatsApp(), 5000);
+        }
     }
 })();
