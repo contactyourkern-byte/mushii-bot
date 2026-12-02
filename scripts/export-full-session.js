@@ -18,14 +18,16 @@ function main() {
     try { fs.chmodSync(outputPath, 0o600); } catch { /* Respect platforms without POSIX mode support. */ }
 
     console.log('Full WhatsApp authentication bundle exported.');
-    console.log(\`Files included: \${sessionId.length.toLocaleString('en-US')} characters in the protected output file.\`);
-    console.log(\`Output: \${outputPath}\`);
+    const summary = decodeFullSessionId(sessionId);
+    console.log('Authentication files: ' + summary.fileCount + '; Signal pre-keys: ' + summary.preKeyCount + '.');
+    console.log('Session ID length: ' + sessionId.length.toLocaleString('en-US') + ' characters.');
+    console.log('Output: ' + outputPath);
     console.log('Keep this file private. It contains credentials and Signal encryption keys.');
 }
 
 try {
     main();
 } catch (error) {
-    console.error(\`Export failed: \${error.message}\`);
+    console.error('Export failed: ' + error.message);
     process.exitCode = 1;
 }
