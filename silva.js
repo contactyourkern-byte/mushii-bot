@@ -77,7 +77,7 @@ const { handleMessages } = require('./handler');
 const qrcodeTerminal = require('qrcode-terminal');
 const { renderWhatsAppQr } = require('./lib/qr-display');
 const { installRawMessageProbe } = require('./lib/wa-message-diagnostics');
-const { FULL_SESSION_PREFIX, restoreFullSessionFromId } = require('./lib/session-bundle');
+const { FULL_SESSION_PREFIX, restoreFullSessionOnce } = require('./lib/session-bundle');
 const { handleStatusBroadcast } = require('./lib/statusManager');
 const { isDuplicateMessage, rememberMessageIfContent } = require('./lib/message-gate');
 const {
@@ -154,9 +154,13 @@ async function loadSession() {
     const fullBundleRequested = sid.startsWith(FULL_SESSION_PREFIX);
     try {
         if (fullBundleRequested) {
-            const result = restoreFullSessionFromId(sid, sessionDir, {
+            const result = restoreFullSessionOnce(sid, sessionDir, {
                 replaceExisting: config.SESSION_RESTORE_FULL === true,
             });
+            if (!result.imported) {
+                logMessage('INFO', 'Full session bundle already imported; preserving the live on-disk Signal keys.');
+                return;
+            }
             if (result.backupDir) {
                 logMessage('WARN', `Previous session preserved at ${path.basename(result.backupDir)}`);
             }
