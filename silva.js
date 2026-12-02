@@ -22,7 +22,13 @@ global.File = BufferFile;
 const _origConsoleError = console.error.bind(console);
 console.error = (...args) => {
     const msg = args.map(a => (typeof a === 'string' ? a : (a?.message || String(a)))).join(' ');
-    if (/bad mac|failed to decrypt|session error/i.test(msg)) return;
+    if (/bad mac|failed to decrypt|session error/i.test(msg)) {
+        global.__mushiiCryptoErrorCount = (global.__mushiiCryptoErrorCount || 0) + 1;
+        if (global.__mushiiCryptoErrorCount <= 10) {
+            _origConsoleError(`[WA CRYPTO] Suppressed Signal decryption/session diagnostic (#${global.__mushiiCryptoErrorCount}); private payload omitted.`);
+        }
+        return;
+    }
     _origConsoleError(...args);
 };
 // Also filter stdout to catch libsignal session dumps that bypass console.log
@@ -424,7 +430,7 @@ async function connectToWhatsApp() {
     };
 
     const sock = makeWASocket({
-        logger: P({ level: 'silent' }),
+        logger: P({ level: 'error', redact: ['node', '*.node', 'key', '*.key', 'attrs', '*.attrs', 'content', '*.content'] }),
         // Baileys no longer prints QR codes automatically. Keep QR handling in
         // connection.update so deployments can decide how to present it.
         printQRInTerminal: false,
