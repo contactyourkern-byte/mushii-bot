@@ -430,7 +430,7 @@ async function connectToWhatsApp() {
     };
 
     const sock = makeWASocket({
-        logger: P({ level: 'error', redact: ['node', '*.node', 'key', '*.key', 'attrs', '*.attrs', 'content', '*.content'] }),
+        logger: P({ level: 'error', redact: ['node', '*.node', 'key', '*.key', 'attrs', '*.attrs', 'content', '*.content'] }, P.destination(2)),
         // Baileys no longer prints QR codes automatically. Keep QR handling in
         // connection.update so deployments can decide how to present it.
         printQRInTerminal: false,
