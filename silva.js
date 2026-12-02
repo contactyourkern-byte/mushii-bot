@@ -68,6 +68,8 @@ const zlib = require('zlib'); // Added for session decompression
 const express = require('express');
 const P = require('pino');
 const { handleMessages } = require('./handler');
+const qrcodeTerminal = require('qrcode-terminal');
+const { renderWhatsAppQr } = require('./lib/qr-display');
 const { installRawMessageProbe } = require('./lib/wa-message-diagnostics');
 const { handleStatusBroadcast } = require('./lib/statusManager');
 const { isDuplicateMessage, rememberMessageIfContent } = require('./lib/message-gate');
@@ -576,7 +578,7 @@ async function connectToWhatsApp() {
 
         // QR code received — log it so the user knows to scan
         if (qr) {
-            logMessage('INFO', '📱 QR code ready — scan it in WhatsApp > Linked Devices');
+            renderWhatsAppQr(qr, qrcodeTerminal, logMessage);
         }
 
         if (connection === 'close') {
