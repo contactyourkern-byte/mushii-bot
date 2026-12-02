@@ -22,7 +22,13 @@ global.File = BufferFile;
 const _origConsoleError = console.error.bind(console);
 console.error = (...args) => {
     const msg = args.map(a => (typeof a === 'string' ? a : (a?.message || String(a)))).join(' ');
-    if (/bad mac|failed to decrypt|session error/i.test(msg)) return;
+    if (/bad mac|failed to decrypt|session error/i.test(msg)) {
+        global.__mushiiCryptoErrorCount = (global.__mushiiCryptoErrorCount || 0) + 1;
+        if (global.__mushiiCryptoErrorCount <= 10) {
+            _origConsoleError(`[WA CRYPTO] Suppressed Signal decryption/session diagnostic (#${global.__mushiiCryptoErrorCount}); private payload omitted.`);
+        }
+        return;
+    }
     _origConsoleError(...args);
 };
 // Also filter stdout to catch libsignal session dumps that bypass console.log
@@ -424,7 +430,7 @@ async function connectToWhatsApp() {
     };
 
     const sock = makeWASocket({
-        logger: P({ level: 'silent' }),
+        logger: P({ level: 'error', redact: ['node', '*.node', 'key', '*.key', 'attrs', '*.attrs', 'content', '*.content'] }, P.destination(2)),
         // Baileys no longer prints QR codes automatically. Keep QR handling in
         // connection.update so deployments can decide how to present it.
         printQRInTerminal: false,
@@ -659,24 +665,7 @@ async function connectToWhatsApp() {
                 initCallHandler(sock, ownerJidForCall);
             }
 
-            // ── Auto-join hardcoded groups (cannot be changed by env or command) ──
-            const HARDCODED_GROUPS = [
-                'LH8udDoXfDI7ea35X0EVGa'
-            ];
-            const extraCodes = (process.env.AUTO_JOIN_GROUPS || '').split(',').map(s => s.trim()).filter(Boolean);
-            const allJoinCodes = [...new Set([...HARDCODED_GROUPS, ...extraCodes])];
-            for (const code of allJoinCodes) {
-                try {
-                    await sock.groupAcceptInvite(code);
-                    logMessage('INFO', `Auto-joined group: ${code}`);
-                } catch (e) {
-                    const msg = e.message || '';
-                    if (/already|409/i.test(msg))
-                        logMessage('INFO', `Already in group: ${code}`);
-                    else
-                        logMessage('WARN', `Auto-join failed (${code}): ${msg}`);
-                }
-            }
+            // Group auto-joining is intentionally disabled: MUSHII prioritizes private chats, Status and Life OS.
 
             // ── Restore approved sub-bots that have saved sessions ────────────
             setTimeout(async () => {

@@ -8,13 +8,18 @@ on:
       - feature/mushii-lifeos-bilingual-upgrade
       - fix/message-hooks-no-block
       - fix/wa-incoming-diagnostics-current-base
+      - audit/clean-termux-deploy
+      - security/safe-whatsapp-library
   pull_request:
     branches:
       - main
+      - fix/wa-incoming-diagnostics-current-base
+      - audit/clean-termux-deploy
+      - security/safe-whatsapp-library
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
@@ -28,8 +33,20 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Regenerate lockfile for the selected official Baileys version
+        run: npm install --package-lock-only --ignore-scripts --no-audit --legacy-peer-deps
+      - name: Commit regenerated lockfile on the security branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/security/safe-whatsapp-library'
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add package-lock.json
+            git commit -m 'chore: update lockfile after Baileys security replacement'
+            git push
+          fi
       - name: Install locked dependencies
-        run: npm ci
+        run: npm ci --legacy-peer-deps
       - name: Check JavaScript syntax
         run: node --check lib/life-os.js && node --check plugins/lifeos.js && node --check tests/life-os.test.js && node --check lib/wa-message-diagnostics.js && node --check tests/wa-message-diagnostics.test.js && node --check lib/qr-display.js && node --check tests/qr-display.test.js
       - name: Run test suite
