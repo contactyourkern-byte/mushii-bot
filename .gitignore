@@ -32,6 +32,8 @@ replit.md
 **/creds.json
 
 # Full WhatsApp auth exports contain login credentials and Signal encryption keys.
+session-generator-auth*/
+.mushii-full-session-import.json
 mushii-full-session*.txt
 *.auth-bundle.gz
 

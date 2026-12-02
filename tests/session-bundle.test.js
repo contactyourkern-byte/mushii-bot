@@ -9,6 +9,7 @@ const {
     createFullSessionId,
     decodeFullSessionId,
     restoreFullSessionFromId,
+    restoreFullSessionOnce,
 } = require('../lib/session-bundle');
 
 function fixtureCreds() {
@@ -111,6 +112,78 @@ test('rejects a credentials-only legacy export because it has no Signal pre-key 
     fs.writeFileSync(path.join(directory, 'session-15550000000.2.json'), '{}');
 
     assert.throws(() => createFullSessionId(directory), /pre-key files/);
+});
+
+
+test('imports a full bundle once and preserves live Signal files on later starts', t => {
+    const root = withTemp(t);
+    const authDir = makeAuthDirectory(root, 'source');
+    const destination = path.join(root, 'session');
+    fs.mkdirSync(destination, { mode: 0o700 });
+    const sessionId = createFullSessionId(authDir);
+
+    const first = restoreFullSessionOnce(sessionId, destination, { replaceExisting: true });
+    assert.equal(first.imported, true);
+    assert.equal(first.fileCount, 3);
+    assert.ok(fs.existsSync(path.join(root, '.mushii-full-session-import.json')));
+
+    const liveKeyPath = path.join(destination, 'session-15550000000.2.json');
+    fs.writeFileSync(liveKeyPath, JSON.stringify({ record: 'updated-live-session' }), { mode: 0o600 });
+
+    const second = restoreFullSessionOnce(sessionId, destination, { replaceExisting: true });
+    assert.equal(second.imported, false);
+    assert.equal(second.backupDir, null);
+    assert.deepEqual(JSON.parse(fs.readFileSync(liveKeyPath, 'utf8')), {
+        record: 'updated-live-session',
+    });
+    assert.equal(
+        fs.readdirSync(root).filter(name => name.startsWith('session.backup-')).length,
+        0
+    );
+});
+
+test('reimports the saved full bundle if the live Signal pre-key files are missing', t => {
+    const root = withTemp(t);
+    const authDir = makeAuthDirectory(root, 'source');
+    const destination = path.join(root, 'session');
+    fs.mkdirSync(destination, { mode: 0o700 });
+    const sessionId = createFullSessionId(authDir);
+
+    restoreFullSessionOnce(sessionId, destination, { replaceExisting: true });
+    for (const name of fs.readdirSync(destination)) {
+        if (/^pre-key-[A-Za-z0-9_.@-]+\.json$/.test(name)) {
+            fs.rmSync(path.join(destination, name));
+        }
+    }
+
+    const recovered = restoreFullSessionOnce(sessionId, destination, { replaceExisting: true });
+    assert.equal(recovered.imported, true);
+    assert.ok(recovered.backupDir);
+    assert.ok(fs.readdirSync(destination).some(name => /^pre-key-[A-Za-z0-9_.@-]+\.json$/.test(name)));
+});
+
+test('imports a different full bundle and backs up the previous live session', t => {
+    const root = withTemp(t);
+    const firstSource = makeAuthDirectory(root, 'source-one');
+    const secondSource = makeAuthDirectory(root, 'source-two');
+    const destination = path.join(root, 'session');
+    fs.mkdirSync(destination, { mode: 0o700 });
+
+    const firstId = createFullSessionId(firstSource);
+    const secondCredsPath = path.join(secondSource, 'creds.json');
+    const secondCreds = JSON.parse(fs.readFileSync(secondCredsPath, 'utf8'));
+    secondCreds.registrationId = 5678;
+    fs.writeFileSync(secondCredsPath, JSON.stringify(secondCreds));
+    const secondId = createFullSessionId(secondSource);
+    assert.notEqual(secondId, firstId);
+    restoreFullSessionOnce(firstId, destination, { replaceExisting: true });
+    fs.writeFileSync(path.join(destination, 'keep-live-state.txt'), 'preserve me');
+
+    const second = restoreFullSessionOnce(secondId, destination, { replaceExisting: true });
+    assert.equal(second.imported, true);
+    assert.ok(second.backupDir);
+    assert.equal(fs.readFileSync(path.join(second.backupDir, 'keep-live-state.txt'), 'utf8'), 'preserve me');
+    assert.ok(fs.existsSync(path.join(destination, 'creds.json')));
 });
 
 test('rejects invalid gzip, unsupported versions, unsafe paths and invalid auth contents', t => {
